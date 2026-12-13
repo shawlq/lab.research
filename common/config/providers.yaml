@@ -1,0 +1,18 @@
+providers:
+  local_qwen:
+    type: openai_compatible
+    model: ${LOCAL_LLM_MODEL:HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive}
+    endpoint: ${LOCAL_LLM_ENDPOINT:http://localhost:8000/v1}
+    api_key_env: LOCAL_LLM_API_KEY
+    timeout_seconds: 300
+    max_tokens: 8192
+
+  opencode:
+    type: opencode_cli
+    model: ${OPENCODE_MODEL:deepseek}
+    binary: ${OPENCODE_BIN:/home/atom/.opencode/bin/opencode}
+    timeout_seconds: 600
+
+defaults:
+  provider: local_qwen
+  temperature: 0.3

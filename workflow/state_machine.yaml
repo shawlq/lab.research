@@ -1,0 +1,27 @@
+states:
+  - SessionInit
+  - BriefReady
+  - RoundStart
+  - AAPlanning
+  - SAResearch
+  - EAReport
+  - AAReview
+  - RoundDecide
+  - FinalSummary
+  - Failed
+  - Completed
+
+transitions:
+  SessionInit: [BriefReady, Failed]
+  BriefReady: [RoundStart, Failed]
+  RoundStart: [AAPlanning, Failed]
+  AAPlanning: [SAResearch, Failed]
+  SAResearch: [EAReport, Failed]
+  EAReport: [AAReview, Failed]
+  AAReview: [RoundDecide, Failed]
+  RoundDecide: [RoundStart, FinalSummary, Failed]
+  FinalSummary: [Completed, Failed]
+
+persistence:
+  session_state: 05_state/session_state.yaml
+  task_registry: 05_state/task_registry.yaml

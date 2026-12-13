@@ -1,0 +1,35 @@
+name: iterative_research
+version: "1.0"
+description: Multi-round incremental research workflow
+
+entry: session_init
+
+stages:
+  session_init:
+    next: brief_ready
+  brief_ready:
+    next: round_start
+  round_start:
+    next: aa_planning
+  aa_planning:
+    role: aa
+    mode: planning
+    next: sa_research
+  sa_research:
+    role: sa
+    mode: search
+    next: ea_report
+  ea_report:
+    role: ea
+    mode: report
+    next: aa_review
+  aa_review:
+    role: aa
+    mode: review
+    next: round_decide
+  round_decide:
+    branches:
+      continue: round_start
+      stop: final_summary
+  final_summary:
+    next: null

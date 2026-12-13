@@ -1,0 +1,48 @@
+workflow:
+  name: iterative_research
+  max_rounds: 5
+  retry:
+    max_attempts: 2
+    backoff_seconds: 3
+
+  stages:
+    - aa_planning
+    - sa_research
+    - ea_report
+    - aa_review
+
+  execution:
+    aa_planning:
+      instances: 2
+      parallel: true
+      perspectives:
+        - technical_completeness
+        - critical_analysis
+        - forward_looking
+
+    sa_research:
+      instances: dynamic
+      parallel: true
+      max_instances: 3
+      results_per_query: 3
+
+    ea_report:
+      instances: 1
+      parallel: false
+
+    aa_review:
+      instances: 2
+      parallel: true
+      perspectives:
+        - technical_completeness
+        - critical_analysis
+        - forward_looking
+
+  termination:
+    - research_complete
+    - max_rounds
+    - information_saturation
+
+  saturation:
+    min_new_evidence: 1
+    duplicate_task_similarity: 0.85

@@ -1,0 +1,27 @@
+agent:
+  name: Editor Agent
+  role: ea
+
+execution:
+  default_provider: local_qwen
+  temperature: 0.3
+
+team:
+  min_instances: 1
+  max_instances: 2
+
+capabilities:
+  - evidence_organization
+  - technical_synthesis
+  - report_writing
+
+artifacts:
+  input:
+    - evidence_index.yaml
+    - research_brief.md
+    - search_summary.md
+  output:
+    - report/index.md
+    - conclusion_evidence_mapping.yaml
+    - gap_candidates.yaml
+    - report_version.yaml

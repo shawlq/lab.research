@@ -1,0 +1,26 @@
+agent:
+  name: Search Agent
+  role: sa
+
+execution:
+  default_provider: local_qwen
+  temperature: 0.2
+
+team:
+  min_instances: 1
+  max_instances: 4
+
+capabilities:
+  - multi_channel_search
+  - evidence_extraction
+  - source_validation
+
+artifacts:
+  input:
+    - search_tasks.yaml
+    - research_brief.md
+  output:
+    - search_summary.md
+    - evidence_index.yaml
+    - unresolved_questions.md
+    - source_list.md

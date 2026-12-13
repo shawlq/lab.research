@@ -1,0 +1,29 @@
+agent:
+  name: Analysis Agent
+  role: aa
+
+execution:
+  default_provider: local_qwen
+  temperature: 0.3
+
+team:
+  min_instances: 2
+  max_instances: 3
+
+capabilities:
+  - research_planning
+  - critical_analysis
+  - gap_analysis
+  - quality_review
+
+artifacts:
+  input:
+    - research_brief.md
+    - evidence_index.yaml
+    - previous_report.md
+  output:
+    - analysis_report.md
+    - research_gaps.yaml
+    - next_round_tasks.yaml
+    - review_result.md
+    - search_tasks.yaml

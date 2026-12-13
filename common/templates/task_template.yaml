@@ -1,0 +1,10 @@
+task_id: T001
+research_topic: ""
+research_question: ""
+source_group: mixed
+keywords: []
+expected_evidence: []
+priority: medium
+deliverables:
+  - evidence_cards
+  - search_summary

@@ -1,0 +1,18 @@
+evidence_id: E001
+title: ""
+source:
+  name: ""
+  type: other
+  url: ""
+  published_at: null
+  accessed_at: null
+research_topic: ""
+key_findings: []
+technical_details: []
+limitations: []
+evidence_quality: medium
+cross_validation:
+  status: pending
+  related_evidence: []
+source_excerpt: ""
+related_questions: []

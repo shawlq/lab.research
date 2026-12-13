@@ -1,0 +1,24 @@
+agent:
+  name: Main Agent
+  role: main
+
+execution:
+  default_provider: local_qwen
+  temperature: 0.2
+
+team:
+  aa_default: 3
+  sa_max: 4
+  ea_default: 1
+
+capabilities:
+  - research_briefing
+  - team_orchestration
+  - round_decision
+  - session_summary
+
+artifacts:
+  output:
+    - research_brief.md
+    - session_summary.md
+    - round_decision.yaml
