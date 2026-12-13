@@ -10,6 +10,7 @@ import click
 from rich.console import Console
 from rich.pretty import pprint
 
+from research_agent.mac.cli_mac import mac_cli
 from research_agent.main_orchestrator import MainOrchestrator
 
 console = Console()
@@ -19,6 +20,9 @@ console = Console()
 @click.version_option(package_name="research-agent")
 def main() -> None:
     """Multi-Agent autonomous research workflow."""
+
+
+main.add_command(mac_cli)
 
 
 @main.command("run")

@@ -1,0 +1,18 @@
+api_version: "1"
+id: research-agent
+name: Research Agent Cluster
+type: Research
+description: Multi-agent autonomous research workflow (Main / AA / SA / EA)
+adapter:
+  kind: cli
+  command: ["uv", "run", "research-agent", "mac"]
+  timeout_seconds: 120
+capabilities:
+  list_sessions: true
+  get_snapshot: true
+  get_events: true
+  workspace: true
+  start_session: true
+  resume_session: true
+workspace:
+  sessions_glob: ".workspace/task_*"

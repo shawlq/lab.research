@@ -30,3 +30,13 @@ Configure in `common/config/providers.yaml`. Secrets via environment variables o
 ## Layout
 
 See SRS / design: `agents/`, `common/`, `workflow/`, `src/research_agent/`, `.workspace/`.
+
+## MAC monitoring adapter
+
+```bash
+uv run research-agent mac info
+uv run research-agent mac sessions
+uv run research-agent mac snapshot <session_id>
+```
+
+Manifest: `mac.yaml` (consumed by Multi-Agent Cluster Console).
