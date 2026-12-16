@@ -47,18 +47,83 @@ def build_system_prompt(role: str, *, extra: str = "") -> str:
     return "\n\n".join(parts)
 
 
-def extract_json_block(text: str) -> Any | None:
-    fence = re.search(r"```(?:json|yaml|yml)?\s*([\s\S]*?)```", text)
-    candidate = fence.group(1).strip() if fence else text.strip()
-    # try JSON
+def _parse_structured_candidate(candidate: str) -> Any | None:
+    text = candidate.strip()
+    if not text:
+        return None
     try:
-        return json.loads(candidate)
+        return json.loads(text)
     except Exception:  # noqa: BLE001
         pass
     try:
-        return yaml.safe_load(candidate)
+        return yaml.safe_load(text)
     except Exception:  # noqa: BLE001
         return None
+
+
+def extract_json_block(text: str) -> Any | None:
+    """Parse structured payload from model text.
+
+    Prefers fenced blocks that decode to a dict/list. Scans all fences so a
+    leading file-tree fence does not hide a later YAML decision package.
+    """
+    if not text or not str(text).strip():
+        return None
+    fences = re.findall(r"```(?:json|yaml|yml)?\s*([\s\S]*?)```", text, flags=re.I)
+    candidates: list[str] = list(fences) if fences else []
+    candidates.append(str(text).strip())
+
+    dicts: list[dict[str, Any]] = []
+    lists: list[list[Any]] = []
+    other: Any | None = None
+    for raw in candidates:
+        data = _parse_structured_candidate(raw)
+        if isinstance(data, dict):
+            dicts.append(data)
+        elif isinstance(data, list):
+            lists.append(data)
+        elif data is not None and other is None:
+            other = data
+    if dicts:
+        # Prefer the richest dict (most keys) — usually the decision package.
+        return max(dicts, key=lambda d: len(d))
+    if lists:
+        return lists[0]
+    return other
+
+
+def extract_structured_dict(
+    text: str,
+    *,
+    required_any_keys: set[str] | None = None,
+) -> dict[str, Any] | None:
+    """Return the best dict from text matching optional key requirements."""
+    required = required_any_keys or set()
+    fences = re.findall(r"```(?:json|yaml|yml)?\s*([\s\S]*?)```", text or "", flags=re.I)
+    candidates = list(fences) + ([str(text).strip()] if text else [])
+    matches: list[dict[str, Any]] = []
+    for raw in candidates:
+        data = _parse_structured_candidate(raw)
+        if not isinstance(data, dict):
+            continue
+        if required and not (required & set(data.keys())):
+            continue
+        matches.append(data)
+    if not matches:
+        # Fall back to any dict from extract_json_block
+        data = extract_json_block(text or "")
+        return data if isinstance(data, dict) else None
+    return max(matches, key=lambda d: (len(required & set(d.keys())), len(d)))
+
+
+def load_structured_yaml_file(path: Path) -> dict[str, Any] | None:
+    if not path.exists() or not path.is_file():
+        return None
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def extract_yaml_blocks(text: str) -> list[Any]:

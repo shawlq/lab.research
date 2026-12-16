@@ -13,7 +13,7 @@ PROVIDER_LABELS: dict[str, str] = {
 
 PROVIDER_NOTES: dict[str, str] = {
     "local_qwen": "Calls a local OpenAI-compatible endpoint (e.g. vLLM). Model comes from LOCAL_LLM_MODEL.",
-    "opencode": "Runs the OpenCode CLI. Model id comes from OPENCODE_MODEL (e.g. deepseek); not every OpenCode model is used unless selected.",
+    "opencode": "Runs the OpenCode CLI (`opencode run -m provider/model`). Model id comes from OPENCODE_MODEL (e.g. opencode/deepseek-v4.1-flash-free).",
 }
 
 

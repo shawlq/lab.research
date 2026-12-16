@@ -39,8 +39,10 @@ class MainOrchestrator:
     async def run(self, goal: str, *, task_id: str | None = None) -> SessionPaths:
         return await self.engine.run_session(goal, task_id=task_id)
 
-    async def resume(self, session_dir: str | Path) -> SessionPaths:
-        return await self.engine.resume_session(session_dir)
+    async def resume(
+        self, session_dir: str | Path, *, force: bool = False
+    ) -> SessionPaths:
+        return await self.engine.resume_session(session_dir, force=force)
 
     def status(self, session_dir: str | Path) -> dict[str, Any]:
         paths = self.workspace.load_session(session_dir)

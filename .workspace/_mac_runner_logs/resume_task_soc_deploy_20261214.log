@@ -1,0 +1,25 @@
+2026-12-14 17:05:28,516 [INFO] Resuming session from state=RoundDecide
+2026-12-14 17:51:33,674 [ERROR] Resume failed: EA report produced no recoverable index_md (round=4, work_dir=/home/atom/workdir/workboard/laboratory/research-agent/.workspace/task_1_3_1_soc_soc_2_soc_3_4_5_gpu_npu_6_7_nv_20261213_220344/01_rounds/round_04/ea/outputs/EA-1)
+Traceback (most recent call last):
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/workflow/engine.py", line 455, in _continue_from_round
+    ea_result = await self.ea.run_report(
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+        paths, round_id=round_id, version=round_id
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/agents/ea_agent.py", line 97, in run_report
+    data = self._resolve_report_payload(
+        work_dir=work,
+        content=result.content if result.success else "",
+        round_id=round_id,
+    )
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/agents/ea_agent.py", line 240, in _resolve_report_payload
+    raise StructuredOutputError(
+    ...<2 lines>...
+    )
+research_agent.agents.errors.StructuredOutputError: EA report produced no recoverable index_md (round=4, work_dir=/home/atom/workdir/workboard/laboratory/research-agent/.workspace/task_1_3_1_soc_soc_2_soc_3_4_5_gpu_npu_6_7_nv_20261213_220344/01_rounds/round_04/ea/outputs/EA-1)
+Resume failed: EA report produced no recoverable index_md (round=4, 
+work_dir=/home/atom/workdir/workboard/laboratory/research-agent/.workspace/task_
+1_3_1_soc_soc_2_soc_3_4_5_gpu_npu_6_7_nv_20261213_220344/01_rounds/round_04/ea/o
+utputs/EA-1)

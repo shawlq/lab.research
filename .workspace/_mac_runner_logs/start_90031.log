@@ -1,0 +1,88 @@
+Starting research session provider=opencode
+2026-12-13 21:56:01,761 [INFO] Session created at /home/atom/workdir/workboard/laboratory/research-agent/.workspace/task_1_3_1_soc_soc_2_soc_3_4_5_gpu_npu_6_7_nv_20261213_215601
+2026-12-13 21:56:03,880 [ERROR] Session failed: Main brief failed: OpenCode failed (code=1): 
+ERROR
+  Unrecognized flag: -p in command opencode run
+
+  Did you mean this?
+    -c
+    -s
+    -w
+    -m
+    -f
+Traceback (most recent call last):
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/workflow/engine.py", line 65, in run_session
+    await self._with_retry(
+    ...<5 lines>...
+    )
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/workflow/engine.py", line 520, in _with_retry
+    raise last_exc
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/workflow/engine.py", line 489, in _with_retry
+    result = await coro_factory()
+             ^^^^^^^^^^^^^^^^^^^^
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/agents/main_agent.py", line 54, in generate_brief
+    raise RuntimeError(f"Main brief failed: {result.error}")
+RuntimeError: Main brief failed: OpenCode failed (code=1): 
+ERROR
+  Unrecognized flag: -p in command opencode run
+
+  Did you mean this?
+    -c
+    -s
+    -w
+    -m
+    -f
+
+Traceback (most recent call last):
+  File "/home/atom/workdir/workboard/laboratory/research-agent/.venv/bin/research-agent", line 10, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/atom/workdir/workboard/laboratory/research-agent/.venv/lib/python3.13/site-packages/click/core.py", line 1653, in __call__
+    return self.main(*args, **kwargs)
+           ~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/atom/workdir/workboard/laboratory/research-agent/.venv/lib/python3.13/site-packages/click/core.py", line 1560, in main
+    rv = self.invoke(ctx)
+  File "/home/atom/workdir/workboard/laboratory/research-agent/.venv/lib/python3.13/site-packages/click/core.py", line 2054, in invoke
+    return _process_result(sub_ctx.command.invoke(sub_ctx))
+                           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/atom/workdir/workboard/laboratory/research-agent/.venv/lib/python3.13/site-packages/click/core.py", line 1414, in invoke
+    return ctx.invoke(self.callback, **ctx.params)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/atom/workdir/workboard/laboratory/research-agent/.venv/lib/python3.13/site-packages/click/core.py", line 911, in invoke
+    return callback(*args, **kwargs)
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/cli.py", line 42, in run_cmd
+    paths = asyncio.run(orch.run(goal, task_id=task_id))
+  File "/home/atom/miniforge3/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/home/atom/miniforge3/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/home/atom/miniforge3/lib/python3.13/asyncio/base_events.py", line 725, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/main_orchestrator.py", line 40, in run
+    return await self.engine.run_session(goal, task_id=task_id)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/workflow/engine.py", line 65, in run_session
+    await self._with_retry(
+    ...<5 lines>...
+    )
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/workflow/engine.py", line 520, in _with_retry
+    raise last_exc
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/workflow/engine.py", line 489, in _with_retry
+    result = await coro_factory()
+             ^^^^^^^^^^^^^^^^^^^^
+  File "/home/atom/workdir/workboard/laboratory/research-agent/src/research_agent/agents/main_agent.py", line 54, in generate_brief
+    raise RuntimeError(f"Main brief failed: {result.error}")
+RuntimeError: Main brief failed: OpenCode failed (code=1): 
+ERROR
+  Unrecognized flag: -p in command opencode run
+
+  Did you mean this?
+    -c
+    -s
+    -w
+    -m
+    -f
+

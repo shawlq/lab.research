@@ -258,14 +258,43 @@ class WorkflowEngine:
             self._persist(paths, sm, round_id=self.workspace.read_state(paths).get("current_round", 0), status="failed")
             raise
 
-    async def resume_session(self, session_dir: Path | str) -> SessionPaths:
+    async def resume_session(
+        self, session_dir: Path | str, *, force: bool = False
+    ) -> SessionPaths:
         paths = self.workspace.load_session(session_dir)
         state = self.workspace.read_state(paths)
         logger = SessionLogger(paths.logs)
         logger.workflow.info("Resuming session from state=%s", state.get("state"))
-        if state.get("status") == "completed":
-            logger.workflow.info("Session already completed")
-            return paths
+        current_round = int(state.get("current_round") or 0)
+        max_rounds = int(state.get("max_rounds") or self.max_rounds)
+        self.max_rounds = max_rounds
+
+        if state.get("status") == "completed" and not force:
+            # Detect false-complete: fallback review / empty next tasks while rounds remain
+            if self._looks_like_false_complete(paths, current_round=current_round, max_rounds=max_rounds):
+                logger.workflow.warning(
+                    "Session marked completed but looks falsely finished; "
+                    "reopening as failed for resume"
+                )
+                self._persist(
+                    paths,
+                    StateMachine("RoundDecide"),
+                    round_id=current_round,
+                    status="failed",
+                )
+                state = self.workspace.read_state(paths)
+            else:
+                logger.workflow.info("Session already completed")
+                return paths
+        elif state.get("status") == "completed" and force:
+            logger.workflow.warning("Force-resuming a completed session")
+            self._persist(
+                paths,
+                StateMachine("RoundStart"),
+                round_id=max(current_round, 1),
+                status="running",
+            )
+            state = self.workspace.read_state(paths)
 
         # Resume strategy: re-enter from failed/incomplete tasks in registry
         registry = self.workspace.read_registry(paths)
@@ -279,12 +308,22 @@ class WorkflowEngine:
         ) or (paths.session / "original_request.md").read_text(encoding="utf-8")
 
         if not failed:
-            # restart unfinished workflow from current state if possible
-            logger.workflow.info("No failed tasks; continuing run_session logic from scratch is unsafe — marking for manual inspect")
-            # Best-effort: if brief exists and not completed, continue rounds from current_round
+            # Best-effort: if brief exists, continue rounds from current_round
             current_round = int(state.get("current_round") or 0)
             if (paths.session / "research_brief.md").exists() and current_round > 0:
-                return await self._continue_from_round(paths, goal=goal, start_round=current_round)
+                start = current_round
+                # If last round already decided to stop via false fallback, advance
+                decision = paths.round_dir(current_round) / "round_decision.yaml"
+                if decision.exists():
+                    d = yaml.safe_load(decision.read_text(encoding="utf-8")) or {}
+                    detail = str(d.get("detail") or "") + str(d.get("review_summary") or "")
+                    if (
+                        d.get("continue") is False
+                        and "Fallback review" in detail
+                        and current_round < self.max_rounds
+                    ):
+                        start = current_round + 1
+                return await self._continue_from_round(paths, goal=str(goal), start_round=start)
             return await self.run_session(str(goal))
 
         # Retry failed tasks only (limited): then continue
@@ -315,120 +354,201 @@ class WorkflowEngine:
         logger = SessionLogger(paths.logs)
         sm = StateMachine(self.workspace.read_state(paths).get("state") or "RoundStart")
         # Normalize to RoundStart
-        if sm.state not in {"RoundStart", "AAPlanning", "SAResearch", "EAReport", "AAReview", "RoundDecide"}:
+        if sm.state not in {
+            "RoundStart",
+            "AAPlanning",
+            "SAResearch",
+            "EAReport",
+            "AAReview",
+            "RoundDecide",
+        }:
             sm.state = "RoundStart"
         incremental = None
-        nxt = paths.role_outputs(max(1, start_round), "aa") / "next_round_tasks.yaml"
-        if nxt.exists():
-            incremental = (yaml.safe_load(nxt.read_text(encoding="utf-8")) or {}).get("tasks")
+        # Prefer previous round's next tasks when starting a fresh round
+        for probe in (start_round - 1, start_round):
+            if probe < 1:
+                continue
+            nxt = paths.role_outputs(probe, "aa") / "next_round_tasks.yaml"
+            if nxt.exists():
+                tasks = (yaml.safe_load(nxt.read_text(encoding="utf-8")) or {}).get("tasks")
+                if tasks:
+                    incremental = tasks
+                    break
 
         historical_tasks: list[dict[str, Any]] = []
         conclusions = ""
         open_questions = ""
         final_version = start_round
 
-        for round_id in range(max(1, start_round), self.max_rounds + 1):
-            if sm.state != "RoundStart":
-                try:
-                    sm.transition("RoundStart")
-                except ValueError:
-                    sm.state = "RoundStart"
-            sm.transition("AAPlanning")
-            self.workspace.prepare_round(paths, round_id)
-            self._persist(paths, sm, round_id=round_id)
+        try:
+            for round_id in range(max(1, start_round), self.max_rounds + 1):
+                if sm.state != "RoundStart":
+                    try:
+                        sm.transition("RoundStart")
+                    except ValueError:
+                        sm.state = "RoundStart"
+                sm.transition("AAPlanning")
+                self.workspace.prepare_round(paths, round_id)
+                self._persist(paths, sm, round_id=round_id)
 
-            plan_cfg = self.exec_cfg.get("aa_planning") or {}
-            perspectives = (plan_cfg.get("perspectives") or [
-                "technical_completeness",
-                "critical_analysis",
-                "forward_looking",
-            ])[: int(plan_cfg.get("instances") or 3)]
+                plan_cfg = self.exec_cfg.get("aa_planning") or {}
+                perspectives = (
+                    plan_cfg.get("perspectives")
+                    or [
+                        "technical_completeness",
+                        "critical_analysis",
+                        "forward_looking",
+                    ]
+                )[: int(plan_cfg.get("instances") or 3)]
 
-            # Skip completed stages if outputs exist
-            search_tasks_path = paths.role_outputs(round_id, "aa") / "search_tasks.yaml"
-            if search_tasks_path.exists():
-                tasks = (yaml.safe_load(search_tasks_path.read_text(encoding="utf-8")) or {}).get(
-                    "tasks"
-                ) or []
-            else:
-                plan = await self.aa.run_planning(
+                # Skip completed stages if outputs exist
+                search_tasks_path = paths.role_outputs(round_id, "aa") / "search_tasks.yaml"
+                if search_tasks_path.exists():
+                    tasks = (
+                        yaml.safe_load(search_tasks_path.read_text(encoding="utf-8")) or {}
+                    ).get("tasks") or []
+                else:
+                    plan = await self.aa.run_planning(
+                        paths,
+                        round_id=round_id,
+                        perspectives=perspectives,
+                        incremental_tasks=incremental,
+                    )
+                    tasks = plan.get("tasks") or []
+                historical_tasks.extend(tasks)
+
+                sm.transition("SAResearch")
+                self._persist(paths, sm, round_id=round_id)
+                before = len(list(paths.evidence.glob("E*.yaml")))
+                if not (paths.role_outputs(round_id, "sa") / "evidence_index.yaml").exists():
+                    assignments = self.main.choose_sa_teams(tasks)
+                    counter = before + 1
+                    await asyncio.gather(
+                        *[
+                            self.sa.run_assignment(
+                                paths,
+                                round_id=round_id,
+                                assignment=asg,
+                                evidence_counter_start=counter + i * 50,
+                            )
+                            for i, asg in enumerate(assignments)
+                        ]
+                    )
+                    self.sa.merge_round_evidence(paths, round_id)
+                new_ev = max(0, len(list(paths.evidence.glob("E*.yaml"))) - before)
+
+                sm.transition("EAReport")
+                self._persist(paths, sm, round_id=round_id)
+                report_index = paths.role_outputs(round_id, "ea") / "report" / "index.md"
+                overview = (
+                    paths.role_outputs(round_id, "ea")
+                    / "report"
+                    / "01_overview"
+                    / "overview.md"
+                )
+                needs_ea = (not report_index.exists()) or (
+                    overview.exists()
+                    and "Auto-generated overview from evidence."
+                    in overview.read_text(encoding="utf-8")
+                )
+                if needs_ea:
+                    ea_result = await self.ea.run_report(
+                        paths, round_id=round_id, version=round_id
+                    )
+                else:
+                    ea_result = {"conclusions": [], "open_questions": []}
+                final_version = round_id
+                conclusions = "\n".join(
+                    f"- {c}" for c in (ea_result.get("conclusions") or [])
+                )
+                open_questions = "\n".join(
+                    f"- {q}" for q in (ea_result.get("open_questions") or [])
+                )
+
+                sm.transition("AAReview")
+                self._persist(paths, sm, round_id=round_id)
+                review = await self.aa.run_review(
+                    paths, round_id=round_id, perspectives=perspectives
+                )
+                sm.transition("RoundDecide")
+                termination = decide_termination(
+                    current_round=round_id,
+                    max_rounds=self.max_rounds,
+                    review=review,
+                    new_evidence_count=new_ev,
+                    next_tasks=review.get("next_tasks") or [],
+                    historical_tasks=historical_tasks,
+                    saturation_cfg=self.saturation_cfg,
+                )
+                decision = await self.main.decide_round(
                     paths,
                     round_id=round_id,
-                    perspectives=perspectives,
-                    incremental_tasks=incremental,
+                    termination=termination,
+                    review_summary=str(review.get("summary") or ""),
                 )
-                tasks = plan.get("tasks") or []
-            historical_tasks.extend(tasks)
-
-            sm.transition("SAResearch")
-            self._persist(paths, sm, round_id=round_id)
-            before = len(list(paths.evidence.glob("E*.yaml")))
-            if not (paths.role_outputs(round_id, "sa") / "evidence_index.yaml").exists():
-                assignments = self.main.choose_sa_teams(tasks)
-                counter = before + 1
-                await asyncio.gather(
-                    *[
-                        self.sa.run_assignment(
-                            paths,
-                            round_id=round_id,
-                            assignment=asg,
-                            evidence_counter_start=counter + i * 50,
-                        )
-                        for i, asg in enumerate(assignments)
-                    ]
+                self._write_round_summary(
+                    paths, round_id, {"tasks": tasks}, new_ev, decision
                 )
-                self.sa.merge_round_evidence(paths, round_id)
-            new_ev = max(0, len(list(paths.evidence.glob("E*.yaml"))) - before)
+                if not decision.get("continue"):
+                    break
+                incremental = review.get("next_tasks") or []
+                sm.transition("RoundStart")
 
-            sm.transition("EAReport")
-            self._persist(paths, sm, round_id=round_id)
-            if not (paths.role_outputs(round_id, "ea") / "report" / "index.md").exists():
-                ea_result = await self.ea.run_report(paths, round_id=round_id, version=round_id)
-            else:
-                ea_result = {"conclusions": [], "open_questions": []}
-            final_version = round_id
-            conclusions = "\n".join(f"- {c}" for c in (ea_result.get("conclusions") or []))
-            open_questions = "\n".join(f"- {q}" for q in (ea_result.get("open_questions") or []))
-
-            sm.transition("AAReview")
-            self._persist(paths, sm, round_id=round_id)
-            review = await self.aa.run_review(paths, round_id=round_id, perspectives=perspectives)
-            sm.transition("RoundDecide")
-            termination = decide_termination(
-                current_round=round_id,
-                max_rounds=self.max_rounds,
-                review=review,
-                new_evidence_count=new_ev,
-                next_tasks=review.get("next_tasks") or [],
-                historical_tasks=historical_tasks,
-                saturation_cfg=self.saturation_cfg,
-            )
-            decision = await self.main.decide_round(
+            sm.state = "FinalSummary"
+            final_path = self.ea.publish_final(paths, final_version)
+            await self.main.final_summary(
                 paths,
-                round_id=round_id,
-                termination=termination,
-                review_summary=str(review.get("summary") or ""),
+                goal=goal,
+                rounds_executed=final_version,
+                final_report_path=final_path,
+                open_questions=open_questions,
+                conclusions=conclusions,
             )
-            self._write_round_summary(paths, round_id, {"tasks": tasks}, new_ev, decision)
-            if not decision.get("continue"):
-                break
-            incremental = review.get("next_tasks") or []
-            sm.transition("RoundStart")
+            sm.state = "Completed"
+            self._persist(paths, sm, round_id=final_version, status="completed")
+            logger.workflow.info("Resume completed: %s", paths.root)
+            return paths
+        except Exception as exc:  # noqa: BLE001
+            logger.errors.exception("Resume failed: %s", exc)
+            try:
+                sm.transition("Failed")
+            except Exception:  # noqa: BLE001
+                sm.state = "Failed"
+            self._persist(
+                paths,
+                sm,
+                round_id=self.workspace.read_state(paths).get("current_round", 0),
+                status="failed",
+            )
+            raise
 
-        sm.state = "FinalSummary"
-        final_path = self.ea.publish_final(paths, final_version)
-        await self.main.final_summary(
-            paths,
-            goal=goal,
-            rounds_executed=final_version,
-            final_report_path=final_path,
-            open_questions=open_questions,
-            conclusions=conclusions,
+    @staticmethod
+    def _looks_like_false_complete(
+        paths: SessionPaths, *, current_round: int, max_rounds: int
+    ) -> bool:
+        if current_round >= max_rounds:
+            return False
+        decision = paths.round_dir(current_round) / "round_decision.yaml"
+        if not decision.exists():
+            return False
+        try:
+            d = yaml.safe_load(decision.read_text(encoding="utf-8")) or {}
+        except Exception:  # noqa: BLE001
+            return False
+        blob = " ".join(
+            str(d.get(k) or "")
+            for k in ("detail", "review_summary", "reason")
         )
-        sm.state = "Completed"
-        self._persist(paths, sm, round_id=final_version, status="completed")
-        logger.workflow.info("Resume completed: %s", paths.root)
-        return paths
+        if "Fallback review due to unstructured model output" in blob:
+            return True
+        overview = (
+            paths.final_report() / "report" / "01_overview" / "overview.md"
+        )
+        if overview.exists():
+            text = overview.read_text(encoding="utf-8")
+            if "Auto-generated overview from evidence." in text and len(text) < 200:
+                return True
+        return False
 
     async def _retry_stage_task(
         self, paths: SessionPaths, *, stage: str, round_id: int, agent_id: str

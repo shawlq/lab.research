@@ -31,11 +31,18 @@ def decide_termination(
             "detail": f"Reached max rounds ({max_rounds})",
         }
 
-    research_complete = bool(
-        review.get("research_complete")
-        or review.get("should_continue") is False
-        or str(review.get("status", "")).lower() in {"complete", "research_complete"}
-    )
+    # Explicit research_complete=False wins over should_continue/status ambiguity.
+    if review.get("research_complete") is True:
+        research_complete = True
+    elif review.get("research_complete") is False:
+        research_complete = False
+    elif review.get("should_continue") is False:
+        research_complete = True
+    else:
+        research_complete = str(review.get("status", "")).lower() in {
+            "complete",
+            "research_complete",
+        }
     if research_complete and not next_tasks:
         return {
             "continue": False,

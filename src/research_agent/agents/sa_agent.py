@@ -80,14 +80,18 @@ class SAAgentExecutor:
             keywords = self._normalize_keywords(
                 task.get("keywords") or [task.get("research_question") or ""]
             )
+            keywords = self._disambiguate_keywords(keywords, brief=brief, task=task)
             source_group = task.get("source_group") or assignment.get("source_group") or "mixed"
+            # Fetch extra then filter noise so reject_if / domain anchors can cull collisions.
             hits = await self.search.search_task(
                 keywords=keywords,
                 source_group=str(source_group),
-                max_results=results_per_query,
+                max_results=max(results_per_query * 2, results_per_query),
             )
             fresh: list[SearchHit] = []
             for h in hits:
+                if self._is_rejected_hit(h, task=task, brief=brief):
+                    continue
                 url_key = h.url.rstrip("/")
                 title_fp = hashlib.sha1(h.title.lower().encode()).hexdigest()
                 if url_key in known or title_fp in known:
@@ -95,6 +99,8 @@ class SAAgentExecutor:
                 known.add(url_key)
                 known.add(title_fp)
                 fresh.append(h)
+                if len(fresh) >= results_per_query:
+                    break
             all_hits.extend(fresh)
             if not fresh:
                 unresolved.append(
@@ -275,6 +281,98 @@ Rules:
                 s = "".join(s.split())
             out.append(s)
         return out
+
+    @staticmethod
+    def _domain_is_adas(brief: str, task: dict[str, Any]) -> bool:
+        blob = " ".join(
+            [
+                brief or "",
+                str(task.get("research_topic") or ""),
+                str(task.get("research_question") or ""),
+                " ".join(str(x) for x in (task.get("keywords") or [])),
+            ]
+        ).lower()
+        anchors = (
+            "智驾",
+            "自动驾驶",
+            "autonomous driving",
+            "adas",
+            "orin",
+            "thor u",
+            "drive thor",
+            "tensorrt",
+            "量产",
+            "soc",
+            "bev",
+            "occupancy",
+        )
+        return any(a in blob for a in anchors)
+
+    @classmethod
+    def _disambiguate_keywords(
+        cls, keywords: list[str], *, brief: str, task: dict[str, Any]
+    ) -> list[str]:
+        if not keywords or not cls._domain_is_adas(brief, task):
+            return keywords
+        replacements = (
+            ("thor u", "NVIDIA DRIVE Thor U automotive"),
+            ("thor", "NVIDIA DRIVE Thor autonomous driving"),
+            ("ads", "Huawei ADS autonomous driving MDC"),
+            ("华为 ads", "Huawei ADS MDC 智驾"),
+        )
+        out: list[str] = []
+        for kw in keywords:
+            s = kw
+            low = s.lower()
+            # Only rewrite bare/ambiguous tokens; keep already-quoted precise queries.
+            if "drive thor" not in low and "thor" in low and "radio" not in low:
+                if "nvidia" not in low:
+                    s = s.replace("THOR", "NVIDIA DRIVE Thor").replace("Thor", "NVIDIA DRIVE Thor")
+                    s = s.replace("thor", "NVIDIA DRIVE Thor")
+            if "huawei" not in low and "ads" in low and "mdc" not in low:
+                if "beckhoff" not in low:
+                    s = s.replace("ADS", "Huawei ADS MDC").replace("ads", "Huawei ADS MDC")
+            out.append(s)
+            # Keep original as secondary query when rewritten
+            if s != kw:
+                out.append(kw)
+        # Dedup preserve order
+        seen: set[str] = set()
+        deduped: list[str] = []
+        for k in out:
+            if k in seen:
+                continue
+            seen.add(k)
+            deduped.append(k)
+        return deduped
+
+    @classmethod
+    def _is_rejected_hit(
+        cls, hit: SearchHit, *, task: dict[str, Any], brief: str
+    ) -> bool:
+        blob = f"{hit.title} {hit.snippet} {hit.url}".lower()
+        reject_patterns = [str(x).lower() for x in (task.get("reject_if") or []) if x]
+        # Built-in ADAS collision rejects when researching vehicle SoC deployment
+        if cls._domain_is_adas(brief, task):
+            reject_patterns.extend(
+                [
+                    "besiii",
+                    "lhcb",
+                    "hep-ph",
+                    "hep-th",
+                    "radio astronomy",
+                    "galactic",
+                    "beckhoff",
+                    "newcomb",
+                    "job posting",
+                    "short video",
+                    "engagement prediction",
+                ]
+            )
+        for pat in reject_patterns:
+            if pat and pat in blob:
+                return True
+        return False
 
     @staticmethod
     def _card_from_hit(hit: SearchHit, task: dict[str, Any], n: int) -> dict[str, Any]:

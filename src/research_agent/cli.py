@@ -39,7 +39,11 @@ def run_cmd(goal: str, max_rounds: int | None, provider: str | None, task_id: st
     """Start a new research session from a natural-language goal."""
     orch = MainOrchestrator(provider_name=provider, max_rounds=max_rounds)
     console.print(f"[bold]Starting research session[/bold] provider={orch.provider_name}")
-    paths = asyncio.run(orch.run(goal, task_id=task_id))
+    try:
+        paths = asyncio.run(orch.run(goal, task_id=task_id))
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]Session failed:[/red] {exc}")
+        raise SystemExit(1) from exc
     console.print(f"[green]Session complete:[/green] {paths.root}")
     summary = paths.session / "session_summary.md"
     if summary.exists():
@@ -52,10 +56,29 @@ def run_cmd(goal: str, max_rounds: int | None, provider: str | None, task_id: st
 @click.argument("session_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
 @click.option("--provider", default=None, type=click.Choice(["local_qwen", "opencode"]))
 @click.option("--max-rounds", default=None, type=int)
-def resume_cmd(session_dir: Path, provider: str | None, max_rounds: int | None) -> None:
+@click.option(
+    "--force",
+    is_flag=True,
+    default=False,
+    help="Resume even if session status is completed (e.g. false-complete recovery)",
+)
+def resume_cmd(
+    session_dir: Path,
+    provider: str | None,
+    max_rounds: int | None,
+    force: bool,
+) -> None:
     """Resume a failed or interrupted session."""
     orch = MainOrchestrator(provider_name=provider, max_rounds=max_rounds)
-    paths = asyncio.run(orch.resume(session_dir))
+    try:
+        paths = asyncio.run(orch.resume(session_dir, force=force))
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]Resume failed:[/red] {exc}")
+        raise SystemExit(1) from exc
+    state = orch.status(paths.root).get("state") or {}
+    if state.get("status") == "failed":
+        console.print(f"[red]Session failed:[/red] {paths.root}")
+        raise SystemExit(1)
     console.print(f"[green]Resume complete:[/green] {paths.root}")
 
 

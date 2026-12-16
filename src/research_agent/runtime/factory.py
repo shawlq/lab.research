@@ -28,7 +28,7 @@ def build_providers(config: dict[str, Any] | None = None) -> dict[str, Any]:
             providers[name] = OpenCodeCLIProvider(
                 name,
                 binary=pcfg.get("binary", "opencode"),
-                model=pcfg.get("model", "deepseek"),
+                model=pcfg.get("model", "opencode/deepseek-v4.1-flash-free"),
                 timeout_seconds=int(pcfg.get("timeout_seconds", 600)),
             )
         else:

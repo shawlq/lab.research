@@ -155,18 +155,30 @@ def resume_session(
     max_rounds: int | None = None,
     provider: str | None = None,
     background: bool = True,
+    force: bool = False,
 ) -> dict[str, Any]:
     root = resolve_session_path(session)
     if not background:
         from research_agent.main_orchestrator import MainOrchestrator
 
         orch = MainOrchestrator(provider_name=provider, max_rounds=max_rounds)
-        paths = asyncio.run(orch.resume(root))
+        try:
+            paths = asyncio.run(orch.resume(root, force=force))
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "session_id": root.name,
+                "path": str(root.resolve()),
+                "pid": None,
+                "status": "Failed",
+                "error": str(exc),
+            }
+        state = orch.status(paths.root).get("state") or {}
+        status = "Failed" if state.get("status") == "failed" else "Completed"
         return {
             "session_id": paths.root.name,
             "path": str(paths.root.resolve()),
             "pid": None,
-            "status": "Completed",
+            "status": status,
         }
 
     cmd = ["uv", "run", "research-agent", "resume", str(root)]
@@ -174,6 +186,8 @@ def resume_session(
         cmd.extend(["--max-rounds", str(max_rounds)])
     if provider:
         cmd.extend(["--provider", provider])
+    if force:
+        cmd.append("--force")
 
     log_dir = WORKSPACE_ROOT / "_mac_runner_logs"
     log_dir.mkdir(parents=True, exist_ok=True)

@@ -32,12 +32,27 @@ class SearchProviderRouter:
         self.seen_urls.update(u.rstrip("/") for u in urls if u)
 
     def _provider_priority(self, source_group: str):
+        # Prefer web/docs for mixed industrial research so arXiv radio-astronomy /
+        # particle-physics collisions (THOR, ADS, …) do not dominate the pool.
         preferred = {
             "academic": {"arxiv", "semantic_scholar", "crossref"},
             "video": {"video_meta", "duckduckgo", "tavily"},
-            "official_docs": {"nvidia_docs", "wikipedia", "tavily", "duckduckgo"},
-            "forum_engineering": {"nvidia_docs", "wikipedia", "tavily", "duckduckgo"},
-            "mixed": set(),
+            "official_docs": {"nvidia_docs", "wikipedia", "tavily", "duckduckgo", "brave"},
+            "forum_engineering": {
+                "nvidia_docs",
+                "wikipedia",
+                "tavily",
+                "duckduckgo",
+                "brave",
+            },
+            "mixed": {
+                "tavily",
+                "brave",
+                "duckduckgo",
+                "nvidia_docs",
+                "wikipedia",
+                "video_meta",
+            },
         }.get(source_group, set())
 
         def key(p):

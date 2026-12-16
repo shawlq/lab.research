@@ -140,17 +140,20 @@ def start_cmd(
 @click.option("--max-rounds", default=None, type=int)
 @click.option("--provider", default=None, type=click.Choice(["local_qwen", "opencode"]))
 @click.option("--foreground", is_flag=True)
+@click.option("--force", is_flag=True, help="Resume even if marked completed")
 def resume_cmd(
     session: str,
     max_rounds: int | None,
     provider: str | None,
     foreground: bool,
+    force: bool,
 ) -> None:
     result = resume_session(
         session,
         max_rounds=max_rounds,
         provider=provider,
         background=not foreground,
+        force=force,
     )
     _emit(result)
 

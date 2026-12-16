@@ -9,7 +9,7 @@ providers:
 
   opencode:
     type: opencode_cli
-    model: ${OPENCODE_MODEL:deepseek}
+    model: ${OPENCODE_MODEL:opencode/deepseek-v4.1-flash-free}
     binary: ${OPENCODE_BIN:/home/atom/.opencode/bin/opencode}
     timeout_seconds: 600
 
